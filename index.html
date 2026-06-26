@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>副業 実質時給 計算ツール</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div class="max-w-2xl mx-auto px-4 py-8">
+  <h1 class="text-2xl font-bold text-gray-800 mb-2">副業 実質時給 計算ツール</h1>
+  <p class="text-sm text-gray-500 mb-6">副業の実質的な時給を算出し、本業と比較します。</p>
+
+  <div class="bg-white rounded-xl shadow p-6 mb-6">
+    <h2 class="text-lg font-semibold text-gray-700 mb-4">入力項目</h2>
+    <div class="grid grid-cols-1 gap-4">
+
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-1" for="income">副業収入（月額・税込）</label>
+        <div class="flex items-center gap-2">
+          <input id="income" type="number" min="0" value="50000" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="副業月収（円）">
+          <span class="text-gray-500 text-sm whitespace-nowrap">円/月</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-1" for="hours">拘束時間（月間合計）</label>
+        <div class="flex items-center gap-2">
+          <input id="hours" type="number" min="0.1" step="0.5" value="20" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="月間拘束時間（時間）">
+          <span class="text-gray-500 text-sm whitespace-nowrap">時間/月</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-1" for="expenses">経費（月額）</label>
+        <div class="flex items-center gap-2">
+          <input id="expenses" type="number" min="0" value="3000" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="月間経費（円）">
+          <span class="text-gray-500 text-sm whitespace-nowrap">円/月</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-1" for="taxHours">確定申告にかかる時間（年間）</label>
+        <div class="flex items-center gap-2">
+          <input id="taxHours" type="number" min="0" step="0.5" value="5" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="確定申告時間（時間/年）">
+          <span class="text-gray-500 text-sm whitespace-nowrap">時間/年</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-1" for="mainHourly">本業 時給（参考比較用）</label>
+        <div class="flex items-center gap-2">
+          <input id="mainHourly" type="number" min="0" value="2500" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="本業時給（円）">
+          <span class="text-gray-500 text-sm whitespace-nowrap">円/時</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="results" class="space-y-4">
+    <!-- Results rendered here -->
+  </div>
+
+  <div class="mt-6 bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-xs text-yellow-800">
+    ⚠️ 免責事項：本ツールの計算結果は投資・税務アドバイスではありません。実際の税額・社会保険料は個人の状況により異なります。正確な情報は税理士・税務署にご確認ください。
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'sideHustleHourlyRate_v1';
+
+const ids = ['income','hours','expenses','taxHours','mainHourly'];
+
+function loadSaved() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    ids.forEach(id => {
+      if (saved[id] !== undefined) document.getElementById(id).value = saved[id];
+    });
+  } catch(e) {}
+}
+
+function saveCurrent() {
+  const data = {};
+  ids.forEach(id => { data[id] = document.getElementById(id).value; });
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function getNum(id) {
+  return parseFloat(document.getElementById(id).value) || 0;
+}
+
+function fmt(n) {
+  return Math.round(n).toLocaleString('ja-JP');
+}
+
+function colorClass(val, ref) {
+  if (val >= ref * 1.2) return 'text-green-600';
+  if (val >= ref) return 'text-blue-600';
+  if (val >= ref * 0.8) return 'text-yellow-600';
+  return 'text-red-600';
+}
+
+function ratingLabel(val, ref) {
+  if (val >= ref * 1.2) return { label: '割に合う ◎', bg: 'bg-green-100 text-green-800' };
+  if (val >= ref) return { label: '本業並み ○', bg: 'bg-blue-100 text-blue-800' };
+  if (val >= ref * 0.8) return { label: 'やや割に合わない △', bg: 'bg-yellow-100 text-yellow-800' };
+  return { label: '割に合わない ✕', bg: 'bg-red-100 text-red-800' };
+}
+
+function calculate() {
+  saveCurrent();
+  const income = getNum('income');
+  const hours = getNum('hours') || 0.1;
+  const expenses = getNum('expenses');
+  const taxHours = getNum('taxHours');
+  const mainHourly = getNum('mainHourly') || 1;
+
+  // 源泉徴収シナリオ (20%控除、経費控除なし)
+  const withholdingTax = income * 0.20;
+  const netWithholding = income - withholdingTax - expenses;
+  const monthlyTaxHourCost = (taxHours / 12) * mainHourly; // 確定申告コストは申告なしなので0相当
+  const hourlyWithholding = (netWithholding - 0) / hours; // 申告不要なら申告コストなし
+
+  // 確定申告シナリオ (所得税 = (収入-経費) * 実効税率概算 20%)
+  const taxableIncome = Math.max(0, income - expenses);
+  const incomeTax = taxableIncome * 0.20;
+  const netFinal = income - expenses - incomeTax;
+  const taxCostPerMonth = (taxHours / 12) * mainHourly;
+  const hourlyFinal = (netFinal - taxCostPerMonth) / hours;
+
+  const mainRef = mainHourly;
+
+  const r1 = ratingLabel(hourlyWithholding, mainRef);
+  const r2 = ratingLabel(hourlyFinal, mainRef);
+
+  const container = document.getElementById('results');
+  container.innerHTML = `
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- 源泉徴収シナリオ -->
+      <div class="bg-white rounded-xl shadow p-5">
+        <div class="text-sm font-semibold text-gray-500 mb-2">源泉徴収20%適用シナリオ</div>
+        <div class="text-xs text-gray-400 mb-3">（確定申告なし・税負担20%固定）</div>
+        <div class="space-y-2 text-sm text-gray-700">
+          <div class="flex justify-between"><span>税引後収入</span><span>¥${fmt(income - withholdingTax)}/月</span></div>
+          <div class="flex justify-between"><span>経費差引</span><span>−¥${fmt(expenses)}/月</span></div>
+          <div class="flex justify-between border-t pt-2 font-medium"><span>手取り</span><span>¥${fmt(netWithholding)}/月</span></div>
+        </div>
+        <div class="mt-4 text-center">
+          <div class="text-3xl font-bold ${colorClass(hourlyWithholding, mainRef)}">¥${fmt(hourlyWithholding)}</div>
+          <div class="text-sm text-gray-500">実質時給</div>
+          <span class="inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium ${r1.bg}">${r1.label}</span>
+        </div>
+      </div>
+
+      <!-- 確定申告シナリオ -->
+      <div class="bg-white rounded-xl shadow p-5">
+        <div class="text-sm font-semibold text-gray-500 mb-2">確定申告シナリオ</div>
+        <div class="text-xs text-gray-400 mb-3">（経費控除後20%課税・申告コスト含む）</div>
+        <div class="space-y-2 text-sm text-gray-700">
+          <div class="flex justify-between"><span>所得税（課税所得×20%）</span><span>−¥${fmt(incomeTax)}/月</span></div>
+          <div class="flex justify-between"><span>経費</span><span>−¥${fmt(expenses)}/月</span></div>
+          <div class="flex justify-between"><span>申告コスト</span><span>−¥${fmt(Math.round(taxCostPerMonth))}/月</span></div>
+          <div class="flex justify-between border-t pt-2 font-medium"><span>実質手取り</span><span>¥${fmt(netFinal - taxCostPerMonth)}/月</span></div>
+        </div>
+        <div class="mt-4 text-center">
+          <div class="text-3xl font-bold ${colorClass(hourlyFinal, mainRef)}">¥${fmt(hourlyFinal)}</div>
+          <div class="text-sm text-gray-500">実質時給</div>
+          <span class="inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium ${r2.bg}">${r2.label}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 本業比較 -->
+    <div class="bg-white rounded-xl shadow p-5">
+      <h3 class="text-sm font-semibold text-gray-700 mb-3">本業との比較</h3>
+      <div class="flex items-center gap-4 mb-2">
+        <span class="text-xs text-gray-500 w-32">本業時給</span>
+        <div class="flex-1 bg-gray-200 rounded-full h-4 relative">
+          <div class="bg-gray-500 h-4 rounded-full" style="width:100%"></div>
+        </div>
+        <span class="text-sm font-bold w-24 text-right">¥${fmt(mainRef)}</span>
+      </div>
+      <div class="flex items-center gap-4 mb-2">
+        <span class="text-xs text-gray-500 w-32">副業（源泉）</span>
+        <div class="flex-1 bg-gray-200 rounded-full h-4 relative overflow-hidden">
+          <div class="h-4 rounded-full ${hourlyWithholding >= mainRef ? 'bg-green-500' : 'bg-red-400'}" style="width:${Math.min(100,Math.max(0,hourlyWithholding/mainRef*100)).toFixed(1)}%"></div>
+        </div>
+        <span class="text-sm font-bold w-24 text-right ${colorClass(hourlyWithholding, mainRef)}">¥${fmt(hourlyWithholding)}</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <span class="text-xs text-gray-500 w-32">副業（申告）</span>
+        <div class="flex-1 bg-gray-200 rounded-full h-4 relative overflow-hidden">
+          <div class="h-4 rounded-full ${hourlyFinal >= mainRef ? 'bg-green-500' : 'bg-red-400'}" style="width:${Math.min(100,Math.max(0,hourlyFinal/mainRef*100)).toFixed(1)}%"></div>
+        </div>
+        <span class="text-sm font-bold w-24 text-right ${colorClass(hourlyFinal, mainRef)}">¥${fmt(hourlyFinal)}</span>
+      </div>
+      <div class="mt-4 text-xs text-gray-500">
+        副業割に合う基準：本業時給 <strong>¥${fmt(mainRef)}/時</strong> 以上で○、120%以上で◎
+      </div>
+    </div>
+  `;
+}
+
+loadSaved();
+calculate();
+ids.forEach(id => {
+  document.getElementById(id).addEventListener('input', calculate);
+});
+</script>
+</body>
+</html>
